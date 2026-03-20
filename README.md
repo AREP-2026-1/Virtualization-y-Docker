@@ -290,6 +290,10 @@ latest: digest: sha256:8fe4e6f263cbda3d4bb45de16d0831f764fa1ee294904e28722fa8a15
 
 La imagen queda disponible en DockerHub como `dsbaenar/firstsprkwebapprepo:latest`.
 
+Evidencia del repositorio en DockerHub:
+
+![DockerHub Repository](images/dockerhub-repo.png)
+
 ## Despliegue en AWS EC2
 
 1. Crear una instancia EC2 (Amazon Linux 2 / Ubuntu)
