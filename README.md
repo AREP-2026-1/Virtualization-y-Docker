@@ -243,11 +243,52 @@ Hello, DockerCompose!
 
 ## Subir imagen a DockerHub
 
+### Crear referencia con el nombre del repositorio
+
 ```bash
-docker tag dockerspringprimer <tu-usuario>/firstsprkwebapprepo
-docker login
-docker push <tu-usuario>/firstsprkwebapprepo:latest
+docker tag dockerspringprimer dsbaenar/firstsprkwebapprepo
 ```
+
+### Verificar la referencia
+
+```bash
+docker images | grep -E "dockerspringprimer|dsbaenar/firstsprkwebapprepo"
+```
+
+Evidencia:
+
+```
+REPOSITORY                        TAG       IMAGE ID       SIZE
+dsbaenar/firstsprkwebapprepo      latest    8fe4e6f263cb   725MB
+dockerspringprimer                latest    8fe4e6f263cb   725MB
+```
+
+Ambas imagenes apuntan al mismo Image ID `8fe4e6f263cb`.
+
+### Autenticarse y subir la imagen
+
+```bash
+docker login
+docker push dsbaenar/firstsprkwebapprepo:latest
+```
+
+Evidencia del push:
+
+```
+The push refers to repository [docker.io/dsbaenar/firstsprkwebapprepo]
+c991a0da1c34: Pushed
+6226f78e6ebe: Pushed
+86790fc5660d: Pushed
+6ec3d3222f14: Pushed
+ee6b40c8296a: Pushed
+8a94dbfd2df3: Pushed
+a1a1da678e13: Pushed
+68093c37fcb2: Pushed
+b1880b85613a: Pushed
+latest: digest: sha256:8fe4e6f263cbda3d4bb45de16d0831f764fa1ee294904e28722fa8a15c6edd44 size: 856
+```
+
+La imagen queda disponible en DockerHub como `dsbaenar/firstsprkwebapprepo:latest`.
 
 ## Despliegue en AWS EC2
 
