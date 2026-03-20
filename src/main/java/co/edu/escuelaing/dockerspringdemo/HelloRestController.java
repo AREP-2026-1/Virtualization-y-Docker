@@ -13,4 +13,10 @@ public class HelloRestController {
     public String greeting(@RequestParam(value = "name", defaultValue = "World") String name) {
         return String.format(template, name);
     }
+
+    @GetMapping("/greeting/concurrent")
+    public String greetingConcurrent(@RequestParam(value = "name", defaultValue = "World") String name) {
+        String threadName = Thread.currentThread().getName();
+        return String.format("Hello, %s! Handled by thread: %s", name, threadName);
+    }
 }
