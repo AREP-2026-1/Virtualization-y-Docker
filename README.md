@@ -164,13 +164,15 @@ docker build --tag dockerspringprimer .
 docker images
 ```
 
-Evidencia:
+Evidencia desde Docker Desktop:
 
-```
-REPOSITORY                  TAG       IMAGE ID       SIZE
-dockerspringprimer          latest    8fe4e6f263cb   725MB
-eclipse-temurin             17        ...            705MB
-```
+![Docker Images](images/docker-images.png)
+
+Se pueden ver las imagenes relevantes del proyecto:
+- `dockerspringprimer` (latest, 724.85 MB) - imagen construida desde el Dockerfile
+- `virtualization-y-docker-web` (latest, 724.85 MB) - imagen generada por docker-compose
+- `mongo` (5.0, 1.03 GB) - imagen de MongoDB para docker-compose
+- `dsbaenar/firstsprkwebapprepo` (latest, 434.85 MB) - imagen taggeada para DockerHub
 
 ### Crear 3 instancias de contenedor
 
