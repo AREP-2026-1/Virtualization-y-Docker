@@ -1,4 +1,4 @@
-version: '2'
+version: '3'
 
 services:
   web:
@@ -9,7 +9,7 @@ services:
     ports:
       - "8087:6000"
   db:
-    image: mongo:3.6.1
+    image: mongo:5.0
     container_name: db
     volumes:
       - mongodb:/data/db
