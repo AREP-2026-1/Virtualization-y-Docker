@@ -356,4 +356,5 @@ Evidencia de endpoints accesibles desde la URL publica de la instancia:
 
 ## Autor
 
-Daniel Santiago Baenar
+David Salomoón Baena Rubio
+
