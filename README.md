@@ -217,6 +217,14 @@ f55fe9d7ab7c: Pushed
 latest: digest: sha256:9431f0c9888f4561ce37dd552bf46febf171203a83583bb15971a81a361bd990 size: 856
 ```
 
+Evidencia de imagenes en Docker Desktop:
+
+![Docker Images](images/docker-images.png)
+
+Evidencia del repositorio en DockerHub:
+
+![DockerHub Repository](images/dockerhub-repo.png)
+
 ## Despliegue en AWS EC2
 
 ### Conexion SSH a la instancia
@@ -305,11 +313,21 @@ $ curl http://localhost:42000/pi
 
 ### Acceso publico
 
-Abrir el puerto 42000 en el Security Group de la instancia EC2 y acceder a:
+Abrir el puerto 42000 en el Security Group de la instancia EC2.
 
-```
-http://ec2-3-89-164-53.compute-1.amazonaws.com:42000/hello
-```
+Evidencia de endpoints accesibles desde la URL publica de la instancia:
+
+`http://ec2-3-89-164-53.compute-1.amazonaws.com:42000/hello`:
+
+![EC2 Hello](images/ec2-hello.png)
+
+`http://ec2-3-89-164-53.compute-1.amazonaws.com:42000/greeting?name=Docker`:
+
+![EC2 Greeting](images/ec2-greeting.png)
+
+`http://ec2-3-89-164-53.compute-1.amazonaws.com:42000/greeting/concurrent?name=Test`:
+
+![EC2 Concurrent](images/ec2-concurrent.png)
 
 ## Estructura del proyecto
 
