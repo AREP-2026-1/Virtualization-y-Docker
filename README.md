@@ -1,93 +1,113 @@
 # Virtualization y Docker
 
-Taller de virtualizacion y modularizacion usando Docker y AWS. Se construye una aplicacion web con Spring Boot, se empaqueta en contenedores Docker, se configura con docker-compose y se despliega en una instancia EC2 de AWS.
+Taller de virtualizacion y modularizacion usando Docker y AWS. Se construye una aplicacion web con el framework propio MicroSpringBoot (sin usar Spring), se empaqueta en contenedores Docker y se despliega en una instancia EC2 de AWS.
 
 ## Arquitectura
 
-### Despliegue con Docker - Multiples contenedores
+### Despliegue en AWS EC2 con Docker
 
 ```mermaid
 graph TD
     Client["Cliente (Browser)"]
 
-    subgraph DockerHost["Docker Host"]
-        C1["Container 1\nSpring Boot\nPuerto 34000:6000"]
-        C2["Container 2\nSpring Boot\nPuerto 34001:6000"]
-        C3["Container 3\nSpring Boot\nPuerto 34002:6000"]
+    subgraph AWS["AWS EC2 - Amazon Linux"]
+        subgraph DockerEngine["Docker Engine"]
+            Container["Container\nMicroSpringBoot\nPuerto 42000:6000"]
+        end
     end
 
-    Client -->|":34000/greeting"| C1
-    Client -->|":34001/greeting"| C2
-    Client -->|":34002/greeting"| C3
+    Client -->|":42000/hello"| Container
 ```
 
-### Docker Compose
-
-```mermaid
-graph LR
-    Client["Cliente (Browser)"]
-
-    subgraph DockerCompose["Docker Compose"]
-        Web["web\nSpring Boot\nPuerto 8087:6000"]
-        DB["db\nMongoDB 5.0\nPuerto 27017"]
-    end
-
-    Client -->|":8087/greeting"| Web
-    Web -.->|"conexion interna"| DB
-```
-
-### Diagrama de componentes
+### Diagrama de componentes - MicroSpringBoot Framework
 
 ```mermaid
 classDiagram
-    class RestServiceApplication {
+    class Microspringboot {
+        -controllerMethods: Map~String,Method~
         +main(String[] args)
-        -getPort() int
-        -shutdownHook: Thread
+        -HttpServer server
+        -ExecutorService threadPool
+        -ShutdownHook gracefulShutdown
     }
-    class HelloRestController {
-        -template: String
+    class HelloController {
+        +index() String
+        +pi() Double
+        +hello() String
         +greeting(name: String) String
         +greetingConcurrent(name: String) String
     }
-    class SpringBootApplication {
-        <<framework>>
-        +Tomcat embebido
-        +Pool de hilos concurrentes
+    class RestController {
+        <<annotation>>
+    }
+    class GetMapping {
+        <<annotation>>
+        +value() String
+    }
+    class HttpServer {
+        <<java.net>>
+        +create(InetSocketAddress, backlog)
+        +setExecutor(Executor)
+        +start()
+        +stop(delay)
+    }
+    class ExecutorService {
+        <<java.util.concurrent>>
+        +newFixedThreadPool(10)
+        +shutdown()
+        +awaitTermination()
     }
 
-    RestServiceApplication --> SpringBootApplication : inicia
-    SpringBootApplication --> HelloRestController : registra
+    Microspringboot --> HttpServer : crea servidor HTTP
+    Microspringboot --> ExecutorService : pool de hilos concurrentes
+    Microspringboot --> HelloController : escanea via reflexion
+    HelloController ..|> RestController : anotado con
+    HelloController --> GetMapping : mapea endpoints
 ```
 
 ### Componentes principales
 
-- **RestServiceApplication**: Clase principal que inicia Spring Boot con puerto configurable via variable de entorno `PORT` (default 5000). Incluye un shutdown hook para apagado elegante.
-- **HelloRestController**: Controlador REST con dos endpoints:
-  - `GET /greeting?name={name}` - Retorna un saludo. Default: "Hello, World!"
-  - `GET /greeting/concurrent?name={name}` - Retorna un saludo con el nombre del hilo que maneja la solicitud, evidenciando el soporte de concurrencia.
+- **Microspringboot**: Clase principal del framework. Escanea clases anotadas con `@RestController` via reflexion, registra metodos anotados con `@GetMapping`, levanta un servidor HTTP con `com.sun.net.httpserver.HttpServer`, y despacha solicitudes al metodo correspondiente.
+- **HelloController**: Controlador REST con cinco endpoints:
+  - `GET /` - Retorna "Greetings from MicroSpringBoot!"
+  - `GET /hello` - Retorna "Hello Docker!"
+  - `GET /pi` - Retorna el valor de PI
+  - `GET /greeting?name={name}` - Retorna un saludo personalizado
+  - `GET /greeting/concurrent?name={name}` - Retorna un saludo con el nombre del hilo que maneja la solicitud
+- **@RestController**: Anotacion para marcar una clase como controlador REST
+- **@GetMapping**: Anotacion para mapear un metodo a una ruta HTTP GET
 
 ### Concurrencia
 
-Spring Boot usa Tomcat como servidor embebido, el cual maneja solicitudes concurrentes con un pool de hilos. El endpoint `/greeting/concurrent` muestra el nombre del hilo que procesa cada solicitud, demostrando que multiples solicitudes se atienden en paralelo.
+El framework usa un `ExecutorService` con un pool fijo de 10 hilos (`Executors.newFixedThreadPool(10)`) asignado al `HttpServer`. Cada solicitud HTTP es manejada por un hilo del pool, permitiendo atender multiples solicitudes en paralelo. El endpoint `/greeting/concurrent` muestra el nombre del hilo que procesa cada solicitud como evidencia.
 
 ### Apagado elegante
 
-La aplicacion registra un `Runtime.getRuntime().addShutdownHook()` que cierra el contexto de Spring de manera ordenada al recibir una senal de terminacion (SIGTERM/SIGINT). Esto asegura que los recursos se liberen correctamente al detener el contenedor con `docker stop`.
+La aplicacion registra un `Runtime.getRuntime().addShutdownHook()` que:
+1. Detiene el servidor HTTP con `server.stop(1)`
+2. Invoca `threadPool.shutdown()` para dejar de aceptar nuevas tareas
+3. Espera hasta 5 segundos con `awaitTermination()` para que los hilos activos terminen
+4. Si no terminan, fuerza el cierre con `shutdownNow()`
+
+Evidencia del apagado elegante al ejecutar `docker stop`:
+
+```
+Shutting down MicroSpringBoot gracefully...
+MicroSpringBoot stopped.
+```
 
 ## Prerrequisitos
 
 - Java 17 o superior
 - Maven 3.6+
 - Docker instalado y corriendo
-- Docker Compose
 
 ## Instalacion y ejecucion local
 
 ### 1. Clonar el repositorio
 
 ```bash
-git clone https://github.com/<usuario>/Virtualization-y-Docker.git
+git clone https://github.com/dsbaenar/Virtualization-y-Docker.git
 cd Virtualization-y-Docker
 ```
 
@@ -97,57 +117,45 @@ cd Virtualization-y-Docker
 mvn clean package
 ```
 
-Esto genera el JAR en `target/` y copia las dependencias en `target/dependency/`.
-
-Evidencia de compilacion:
-
-```
-[INFO] Compiling 2 source files with javac [debug target 17] to target/classes
-[INFO] Building jar: .../target/dockerSpringDemo-1.0-SNAPSHOT.jar
-[INFO] Copying spring-boot-starter-web-3.3.3.jar to .../target/dependency/spring-boot-starter-web-3.3.3.jar
-[INFO] Copying spring-boot-3.3.3.jar to .../target/dependency/spring-boot-3.3.3.jar
-[INFO] Copying tomcat-embed-core-10.1.28.jar to .../target/dependency/tomcat-embed-core-10.1.28.jar
-...
-[INFO] BUILD SUCCESS
-```
-
 ### 3. Ejecutar localmente
 
 ```bash
-PORT=6000 java -cp "target/classes:target/dependency/*" co.edu.escuelaing.dockerspringdemo.RestServiceApplication
+PORT=6000 java -cp "target/classes:target/dependency/*" com.microspringboot.Tarea.Microspringboot
 ```
 
 Evidencia de ejecucion local:
 
 ```
-  .   ____          _            __ _ _
- /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
-( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
- \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
-  '  |____| .__|_| |_|_| |_\__, | / / / /
- =========|_|==============|___/=/_/_/_/
-
- :: Spring Boot ::                (v3.3.3)
-
-Started RestServiceApplication in 0.663 seconds
+MicroSpringBoot starting...
+Loading controller: com.microspringboot.Tarea.HelloController
+  Mapped GET / -> index()
+  Mapped GET /pi -> pi()
+  Mapped GET /hello -> hello()
+  Mapped GET /greeting -> greeting()
+  Mapped GET /greeting/concurrent -> greetingConcurrent()
+MicroSpringBoot started on port 6000
+Endpoints available:
+  http://localhost:6000/greeting
+  http://localhost:6000/pi
+  http://localhost:6000/greeting/concurrent
+  http://localhost:6000/
+  http://localhost:6000/hello
 ```
 
-Resultado al acceder a `http://localhost:6000/greeting`:
-
-```
-Hello, World!
-```
-
-Resultado al acceder a `http://localhost:6000/greeting?name=Docker`:
-
-```
-Hello, Docker!
-```
-
-### 4. Ejecutar tests
+Evidencia de respuestas locales:
 
 ```bash
-mvn test
+$ curl http://localhost:42000/hello
+Hello Docker!
+
+$ curl "http://localhost:42000/greeting?name=Docker"
+Hello, Docker!
+
+$ curl "http://localhost:42000/greeting/concurrent?name=Test"
+Hello, Test! Handled by thread: pool-1-thread-5
+
+$ curl http://localhost:42000/pi
+3.141592653589793
 ```
 
 ## Ejecucion con Docker
@@ -155,120 +163,46 @@ mvn test
 ### Construir la imagen
 
 ```bash
-docker build --tag dockerspringprimer .
+docker build --tag microspringboot .
 ```
 
-### Verificar la imagen
+### Ejecutar el contenedor
 
 ```bash
-docker images
+docker run -d -p 42000:6000 --name microspringboot microspringboot
 ```
 
-Evidencia desde Docker Desktop:
-
-![Docker Images](images/docker-images.png)
-
-Se pueden ver las imagenes relevantes del proyecto:
-- `dockerspringprimer` (latest, 724.85 MB) - imagen construida desde el Dockerfile
-- `virtualization-y-docker-web` (latest, 724.85 MB) - imagen generada por docker-compose
-- `mongo` (5.0, 1.03 GB) - imagen de MongoDB para docker-compose
-- `dsbaenar/firstsprkwebapprepo` (latest, 434.85 MB) - imagen taggeada para DockerHub
-
-### Crear 3 instancias de contenedor
+### Verificar logs del contenedor
 
 ```bash
-docker run -d -p 34000:6000 --name firstdockercontainer dockerspringprimer
-docker run -d -p 34001:6000 --name firstdockercontainer2 dockerspringprimer
-docker run -d -p 34002:6000 --name firstdockercontainer3 dockerspringprimer
-```
-
-### Verificar contenedores
-
-```bash
-docker ps
+docker logs microspringboot
 ```
 
 Evidencia:
 
 ```
-NAMES                   IMAGE                PORTS                                           STATUS
-firstdockercontainer3   dockerspringprimer   0.0.0.0:34002->6000/tcp, [::]:34002->6000/tcp   Up
-firstdockercontainer2   dockerspringprimer   0.0.0.0:34001->6000/tcp, [::]:34001->6000/tcp   Up
-firstdockercontainer    dockerspringprimer   0.0.0.0:34000->6000/tcp, [::]:34000->6000/tcp   Up
-```
-
-### Probar los contenedores
-
-Evidencia de respuestas desde cada contenedor:
-
-```bash
-$ curl http://localhost:34000/greeting
-Hello, World!
-
-$ curl "http://localhost:34001/greeting?name=Docker"
-Hello, Docker!
-
-$ curl "http://localhost:34002/greeting/concurrent?name=Test"
-Hello, Test! Handled by thread: http-nio-6000-exec-3
-```
-
-## Docker Compose
-
-El archivo `docker-compose.yml` levanta la aplicacion web y una instancia de MongoDB.
-
-```bash
-docker-compose up -d
-```
-
-Verificar servicios:
-
-```bash
-docker ps
-```
-
-Evidencia de docker-compose ejecutandose:
-
-```
-NAMES   IMAGE                         PORTS                                           STATUS
-db      mongo:5.0                     0.0.0.0:27017->27017/tcp, :::27017->27017/tcp   Up
-web     virtualization-y-docker-web   0.0.0.0:8087->6000/tcp, [::]:8087->6000/tcp     Up
-```
-
-Evidencia del servicio web via docker-compose:
-
-```bash
-$ curl "http://localhost:8087/greeting?name=DockerCompose"
-Hello, DockerCompose!
+MicroSpringBoot starting...
+Loading controller: com.microspringboot.Tarea.HelloController
+  Mapped GET / -> index()
+  Mapped GET /pi -> pi()
+  Mapped GET /hello -> hello()
+  Mapped GET /greeting -> greeting()
+  Mapped GET /greeting/concurrent -> greetingConcurrent()
+MicroSpringBoot started on port 6000
+Endpoints available:
+  http://localhost:6000/greeting
+  http://localhost:6000/pi
+  http://localhost:6000/greeting/concurrent
+  http://localhost:6000/
+  http://localhost:6000/hello
 ```
 
 ## Subir imagen a DockerHub
 
-### Crear referencia con el nombre del repositorio
+### Taggear y subir
 
 ```bash
-docker tag dockerspringprimer dsbaenar/firstsprkwebapprepo
-```
-
-### Verificar la referencia
-
-```bash
-docker images | grep -E "dockerspringprimer|dsbaenar/firstsprkwebapprepo"
-```
-
-Evidencia:
-
-```
-REPOSITORY                        TAG       IMAGE ID       SIZE
-dsbaenar/firstsprkwebapprepo      latest    8fe4e6f263cb   725MB
-dockerspringprimer                latest    8fe4e6f263cb   725MB
-```
-
-Ambas imagenes apuntan al mismo Image ID `8fe4e6f263cb`.
-
-### Autenticarse y subir la imagen
-
-```bash
-docker login
+docker tag microspringboot dsbaenar/firstsprkwebapprepo:latest
 docker push dsbaenar/firstsprkwebapprepo:latest
 ```
 
@@ -276,83 +210,105 @@ Evidencia del push:
 
 ```
 The push refers to repository [docker.io/dsbaenar/firstsprkwebapprepo]
-c991a0da1c34: Pushed
-6226f78e6ebe: Pushed
-86790fc5660d: Pushed
-6ec3d3222f14: Pushed
-ee6b40c8296a: Pushed
-8a94dbfd2df3: Pushed
-a1a1da678e13: Pushed
-68093c37fcb2: Pushed
-b1880b85613a: Pushed
-latest: digest: sha256:8fe4e6f263cbda3d4bb45de16d0831f764fa1ee294904e28722fa8a15c6edd44 size: 856
+d4cc0f73d8a8: Pushed
+f55fe9d7ab7c: Pushed
+2b3dd495cc37: Pushed
+...
+latest: digest: sha256:9431f0c9888f4561ce37dd552bf46febf171203a83583bb15971a81a361bd990 size: 856
 ```
-
-La imagen queda disponible en DockerHub como `dsbaenar/firstsprkwebapprepo:latest`.
-
-Evidencia del repositorio en DockerHub:
-
-![DockerHub Repository](images/dockerhub-repo.png)
 
 ## Despliegue en AWS EC2
 
-1. Crear una instancia EC2 (Amazon Linux 2 / Ubuntu)
-2. Conectarse por SSH
-3. Instalar Docker:
+### Conexion SSH a la instancia
+
+```bash
+ssh -i "Docker.pem" ec2-user@ec2-3-89-164-53.compute-1.amazonaws.com
+```
+
+Evidencia de conexion exitosa:
+
+```
+=== SSH Connection Successful ===
+Host:  ip-172-31-24-71.ec2.internal
+User:  ec2-user
+Date:  Sat Mar 21 02:08:45 UTC 2026
+OS:  NAME="Amazon Linux"
+```
+
+### Instalar Docker en la instancia
 
 ```bash
 sudo yum update -y
 sudo yum install -y docker
 sudo service docker start
-sudo usermod -aG docker ec2-user
+sudo usermod -a -G docker ec2-user
 ```
 
-4. Descargar y ejecutar la imagen:
+Evidencia de instalacion:
+
+```
+Installed:
+  docker-25.0.14-1.amzn2023.0.2.x86_64
+  containerd-2.2.1-1.amzn2023.0.1.x86_64
+  runc-1.3.4-1.amzn2023.0.2.x86_64
+  ...
+Complete!
+```
+
+### Descargar y ejecutar la imagen
 
 ```bash
-docker pull <tu-usuario>/firstsprkwebapprepo:latest
-docker run -d -p 8080:6000 <tu-usuario>/firstsprkwebapprepo:latest
+docker pull dsbaenar/firstsprkwebapprepo:latest
+docker run -d -p 42000:6000 --name firstdockerimageaws dsbaenar/firstsprkwebapprepo
 ```
 
-5. Abrir el puerto 8080 en el Security Group de la instancia EC2
-6. Acceder a: `http://<ip-publica-ec2>:8080/greeting`
-
-## Evidencia de tests
-
-Los tests automatizados verifican:
-
-1. **greetingDefaultName** - `GET /greeting` retorna "Hello, World!"
-2. **greetingWithName** - `GET /greeting?name=Docker` retorna "Hello, Docker!"
-3. **greetingConcurrentEndpoint** - `GET /greeting/concurrent` responde con status 200
-4. **concurrentRequestsAreHandled** - 10 solicitudes concurrentes con `ExecutorService` se procesan correctamente en paralelo
-
-Evidencia de ejecucion de tests:
+Evidencia del pull:
 
 ```
-[INFO] -------------------------------------------------------
-[INFO]  T E S T S
-[INFO] -------------------------------------------------------
-[INFO] Running co.edu.escuelaing.dockerspringdemo.HelloRestControllerTest
+latest: Pulling from dsbaenar/firstsprkwebapprepo
+817807f3c64e: Pull complete
+0f154401b2e6: Pull complete
+01efa0bb4ac6: Pull complete
+...
+Digest: sha256:9431f0c9888f4561ce37dd552bf46febf171203a83583bb15971a81a361bd990
+Status: Downloaded newer image for dsbaenar/firstsprkwebapprepo:latest
+```
 
-  .   ____          _            __ _ _
- /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
-( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
- \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
-  '  |____| .__|_| |_|_| |_\__, | / / / /
- =========|_|==============|___/=/_/_/_/
+### Verificar contenedor corriendo en EC2
 
- :: Spring Boot ::                (v3.3.3)
+```bash
+docker ps
+```
 
-Starting HelloRestControllerTest using Java 25.0.2
-Started HelloRestControllerTest in 0.549 seconds
+Evidencia:
 
-[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.123 s
-[INFO]
-[INFO] Results:
-[INFO]
-[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0
-[INFO]
-[INFO] BUILD SUCCESS
+```
+CONTAINER ID   IMAGE                          PORTS                                         NAMES
+c1b4decd558b   dsbaenar/firstsprkwebapprepo   0.0.0.0:42000->6000/tcp, :::42000->6000/tcp   firstdockerimageaws
+```
+
+### Verificar endpoints en EC2
+
+```bash
+$ curl http://localhost:42000/hello
+Hello Docker!
+
+$ curl "http://localhost:42000/greeting?name=Docker"
+Hello, Docker!
+
+$ curl "http://localhost:42000/greeting/concurrent?name=Test"
+Hello, Test! Handled by thread: pool-1-thread-5
+
+$ curl http://localhost:42000/pi
+3.141592653589793
+```
+
+### Acceso publico
+
+Abrir el puerto 42000 en el Security Group de la instancia EC2 y acceder a:
+
+```
+http://ec2-3-89-164-53.compute-1.amazonaws.com:42000/hello
 ```
 
 ## Estructura del proyecto
@@ -363,24 +319,22 @@ Started HelloRestControllerTest in 0.549 seconds
 ├── docker-compose.yml
 ├── pom.xml
 ├── src
-│   ├── main
-│   │   └── java/co/edu/escuelaing/dockerspringdemo
-│   │       ├── HelloRestController.java
-│   │       └── RestServiceApplication.java
-│   └── test
-│       └── java/co/edu/escuelaing/dockerspringdemo
-│           └── HelloRestControllerTest.java
+│   └── main
+│       └── java/com/microspringboot/Tarea
+│           ├── Microspringboot.java
+│           ├── HelloController.java
+│           ├── RestController.java
+│           └── GetMapping.java
 └── README.md
 ```
 
 ## Tecnologias utilizadas
 
 - Java 17
-- Spring Boot 3.3.3
+- MicroSpringBoot (framework propio basado en reflexion)
 - Maven
-- Docker / Docker Compose
-- MongoDB 5.0
-- AWS EC2
+- Docker
+- AWS EC2 (Amazon Linux)
 
 ## Autor
 
